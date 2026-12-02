@@ -1,4 +1,145 @@
 {
+
+ * Demo Port Scanner Free Open Source Version Release
+    coded by Hs32-Idir
+     http://www.Hs32-Idir.tk
+
+ ADVANCED :
+ |--------------------------------------------------|
+ | - Scan a multiple posts on multiple hosts.       |
+ | - Can do scan for a range ports (From->To).      |
+ | - Can Check only the specified port.             |
+ | - Automatique Resolve IP from DNS/Hosts.         |
+ | - Possibility to load data from file.            |
+ | - Command line application.                      |
+ | - Fast when resolving host & scanning.           |
+ | - Multi Threading.                               |
+ | - Advanced and freeware open source version. :D  |
+ | - Show details about port type.                  |
+ |--------------------------------------------------|
+
+ * That will give me pleasure if you take some time to make me feedback,
+  and please give credit if you use this source in your application.
+
+}
+
+program HsIdirpScan;
+
+{$APPTYPE CONSOLE}
+{$O+}
+
+uses Windows,HsIdirStrList,Winsock,SysUtils;
+
+resourcestring
+
+  INVALID_ARG = ': Isn''t a valid argument that will be replaced with the arg maxi.' + #13#10 + 'Automatic corrected Arg';
+  INVALID_MA  = ': Isn''t a valid argument that will be replaced with the arg Mini.' + #13#10 + 'Automatic corrected Arg';
+  INVALID_MP  = ': Isn''t a valid port that will be replaced with the Port Mini.' + #13#10 + 'Automatic corrected Port';
+  INVALID_PRT = ': Isn''t a valid port and replaced with the port maxi.' + #13#10 + 'Automatic corrected Port';
+  INVALID_RNG = ': Isn''t a valid port range will replaced and set the minimum and maximum'+#13#10 + 'Automatic corrected range';
+  CODER_NAME  = 'HsIdir-pScan Demo Port Scanner v-0.1 (Open Source Edition Release)';
+  OUT_DBG     = 'HsIdir-pScan V-0.1';
+  ERROR_IP    = 'Can''t be Resolved';
+  STAT_A      = 'Opened';
+  STAT_B      = 'Closed';
+
+const
+  IPPORT_HTTP = 80;
+  RAW_SOCK    = 0;
+  HSIDIR_TCP  = 3232;
+  HSIDIR_PORT_MAX  = 65535;
+  MAX_SCAN_THREADS = 256;   // ports scanned in same time
+  MAX_HOST_THREADS = 8;     // hosts scanned in same time
+  HSIDIR_TIMEOUT   = 1000;  // milliseconds to wait an answer of one port
+  HSIDIR_STACK     = 131072; // small stack , the scan threads are light
+
+Type
+ TSocketInfo = record
+  SocksPort:String;
+  SocksHost:String;
+  SocksIP:String;
+  SocksTime:Integer;
+  ShowOpened,ShowClosed:Boolean;
+end;
+ PSocketInfo = ^TSocketInfo;
+
+Type
+ TGlobalThread = record
+  PortList:TStringList;
+  ShowOpened,ShowClosed:Boolean;
+end;
+ PGlobalThread = ^TGlobalThread;
+var
+ SetGlobalThreadInfo:TGlobalThread;
+ GlobalThreadID:Cardinal;
+
+Type
+ TDataInfo = record
+  Host:String;
+  PortRange:String;
+  ShowOpened,ShowClosed:Boolean;
+end;
+ PDataInfo = ^TdataInfo;
+
+var
+ HsIdirLock:TRTLCriticalSection;
+
+procedure
+{
+ Write one line and avoid the mix
+ between the outputs of the threads
+}
+ WriteResult(const TextLine:String);
+begin
+  EnterCriticalSection(HsIdirLock);
+  WriteLn(TextLine);
+  LeaveCriticalSection(HsIdirLock);
+end;
+
+procedure
+{
+ Wait a group of threads , then free their handles
+ (WaitForMultipleObjects can't wait more than 64 handles in same time)
+}
+ WaitThreads(PHandles:PWOHandleArray; Count:Integer);
+var
+ I,J,Chunk:Integer;
+begin
+  I := 0;
+  while I < Count do
+  begin
+    Chunk := Count - I;
+    if Chunk > MAXIMUM_WAIT_OBJECTS then Chunk := MAXIMUM_WAIT_OBJECTS;
+    WaitForMultipleObjects(Chunk , PWOHandleArray(@PHandles^[I]) , True , INFINITE);
+    for J := I to I + Chunk - 1 do CloseHandle(PHandles^[J]);
+    Inc(I , Chunk);
+  end;
+end;
+
+function
+{
+ Application Process message translation
+ Still Beta
+}
+ ProcessMessage(var Msg: TMsg): Boolean;
+begin
+  Result := False;
+ if PeekMessage(Msg, 0, 0, 0, PM_REMOVE) then
+  begin
+    Result := True;
+   if Msg.Message <> $0012 then
+    begin
+      TranslateMessage(Msg);
+      DispatchMessage(Msg);
+    end
+   else
+     Result := True;
+     ExitProcess(0);
+  end;
+end;
+
+procedure
+{
  Do Message Translation
 }
  ProcessMessages;
